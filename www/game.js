@@ -13,27 +13,24 @@ function containsForbiddenPhrase(text) {
 }
 
 // --- 2. EDENCELL NEURO LAYER (6 Inputs) ---
-// Inputs: [Hunger, TimeOfDay, TypingTempo, Char1, Char2, Char3]
 const brain = new Edencell(6, 4, 1, 0.5);
 
 // --- 3. THE DIGITAL ORGANISM STATE ---
 let parrot = {
-    x: 0, y: 0,
-    baseY: 0,
+    x: 0, y: 0, baseY: 0,
+    scale: 1.5, // Bigger Polly!
+    facing: 'right', // 'front', 'back', 'left', 'right'
+    poseTimer: 5000, // Time until she changes pose
     mood: "HAPPY",
     hunger: 70,
     learnedPhrases: ["Hello there!", "You are wonderful!"],
     currentSpeechBubble: "",
     bubbleTimer: 0,
-    
-    // Biological states
     isBlinking: false,
     blinkTimer: 3000,
     breathingPhase: 0,
     beakOpen: 0,
-    
-    // Sensory states
-    typingTempo: 0.5, // 0 (slow) to 1 (fast)
+    typingTempo: 0.5, 
     lastKeyTime: 0,
     keyIntervals: []
 };
@@ -55,10 +52,7 @@ phraseInput.addEventListener('input', () => {
         const interval = now - parrot.lastKeyTime;
         parrot.keyIntervals.push(interval);
         if (parrot.keyIntervals.length > 5) parrot.keyIntervals.shift();
-        
-        // Average interval (lower = faster typing)
         const avg = parrot.keyIntervals.reduce((a,b) => a+b, 0) / parrot.keyIntervals.length;
-        // Map 50ms (fast) to 1.0, 500ms (slow) to 0.0
         parrot.typingTempo = Math.max(0, Math.min(1, 1 - (avg - 50) / 450));
     }
     parrot.lastKeyTime = now;
@@ -69,13 +63,11 @@ function getBrainInputs(phrase) {
     const hour = new Date().getHours();
     const isDay = (hour >= 6 && hour < 18) ? 1 : 0;
     const hungerNorm = parrot.hunger / 100;
-    
     const clean = phrase.replace(/\s/g, '');
     let c1 = 0, c2 = 0, c3 = 0;
     if (clean.length > 0) c1 = clean.charCodeAt(0) / 255;
     if (clean.length > 1) c2 = clean.charCodeAt(1) / 255;
     if (clean.length > 2) c3 = clean.charCodeAt(2) / 255;
-    
     return [hungerNorm, isDay, parrot.typingTempo, c1, c2, c3];
 }
 
@@ -104,79 +96,186 @@ function loadGame() {
     }
 }
 
-// --- 🎨 THE DRAWING ENGINE (Polly's Body) ---
+// --- 🎨 THE DRAWING ENGINE ---
 function drawParrot(now) {
-    // 1. Breathing (Sine wave)
     parrot.breathingPhase += 0.002;
     const bob = Math.sin(parrot.breathingPhase) * 3;
     parrot.y = parrot.baseY + bob;
 
-    // 2. Draw Body (Layered shapes)
     ctx.save();
     ctx.translate(parrot.x, parrot.y);
-    
-    // Tail
-    ctx.fillStyle = '#1a5fb4'; 
-    ctx.beginPath();
-    ctx.moveTo(-20, 10);
-    ctx.lineTo(-40, 30);
-    ctx.lineTo(-15, 20);
-    ctx.fill();
+    ctx.scale(parrot.scale, parrot.scale); // Apply the 1.5x scale
 
-    // Main Body (Red gradient)
-    const bodyGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, 30);
-    bodyGrad.addColorStop(0, '#ff4d4d');
-    bodyGrad.addColorStop(1, '#b30000');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 25, 35, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Handle Facing Direction
+    if (parrot.facing === 'left') {
+        ctx.scale(-1, 1);
+    } else if (parrot.facing === 'back') {
+        // Drawn differently (see below)
+    }
 
-    // Wing (Blue/Yellow)
-    ctx.fillStyle = '#0055aa';
-    ctx.beginPath();
-    ctx.ellipse(-10, 5, 12, 20, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffcc00';
-    ctx.beginPath();
-    ctx.ellipse(-10, 15, 8, 10, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Head (Red)
-    ctx.fillStyle = '#ff4d4d';
-    ctx.beginPath();
-    ctx.arc(10, -35, 18, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Beak (Opening and closing)
-    ctx.fillStyle = '#e0e0e0';
-    ctx.beginPath();
-    ctx.moveTo(25, -35);
-    ctx.lineTo(40, -30 + (parrot.beakOpen * 5));
-    ctx.lineTo(25, -25);
-    ctx.fill();
-
-    // Eye
-    if (parrot.isBlinking) {
-        // Closed eye (curve)
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 2;
+    if (parrot.facing === 'front') {
+        // --- FRONT VIEW ---
+        // Tail
+        ctx.fillStyle = '#1a5fb4';
         ctx.beginPath();
-        ctx.arc(15, -40, 4, 0, Math.PI);
-        ctx.stroke();
+        ctx.moveTo(-10, 20);
+        ctx.lineTo(-20, 40);
+        ctx.lineTo(0, 25);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(10, 20);
+        ctx.lineTo(20, 40);
+        ctx.lineTo(0, 25);
+        ctx.fill();
+
+        // Body
+        ctx.fillStyle = '#ff4d4d';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 30, 40, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wings
+        ctx.fillStyle = '#0055aa';
+        ctx.beginPath();
+        ctx.ellipse(-22, 5, 10, 20, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(22, 5, 10, 20, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Head
+        ctx.fillStyle = '#ff4d4d';
+        ctx.beginPath();
+        ctx.arc(0, -40, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Beak
+        ctx.fillStyle = '#e0e0e0';
+        ctx.beginPath();
+        ctx.moveTo(-8, -38);
+        ctx.lineTo(8, -38);
+        ctx.lineTo(0, -20 + (parrot.beakOpen * 5));
+        ctx.fill();
+
+        // Eyes
+        if (parrot.isBlinking) {
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(-8, -45, 3, 0, Math.PI);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(8, -45, 3, 0, Math.PI);
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(-8, -45, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(8, -45, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(-8, -45, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(8, -45, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (parrot.facing === 'back') {
+        // --- BACK VIEW ---
+        // Tail
+        ctx.fillStyle = '#1a5fb4';
+        ctx.beginPath();
+        ctx.moveTo(-15, 20);
+        ctx.lineTo(0, 50);
+        ctx.lineTo(15, 20);
+        ctx.fill();
+
+        // Body
+        ctx.fillStyle = '#b30000';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 30, 40, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wings (Back)
+        ctx.fillStyle = '#004488';
+        ctx.beginPath();
+        ctx.ellipse(-22, 5, 10, 20, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(22, 5, 10, 20, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Head (Back)
+        ctx.fillStyle = '#b30000';
+        ctx.beginPath();
+        ctx.arc(0, -40, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // No face visible!
     } else {
-        // Open eye (White + Pupil)
-        ctx.fillStyle = '#fff';
+        // --- SIDE VIEW (Left/Right) ---
+        // Tail
+        ctx.fillStyle = '#1a5fb4';
         ctx.beginPath();
-        ctx.arc(15, -40, 5, 0, Math.PI * 2);
+        ctx.moveTo(-20, 10);
+        ctx.lineTo(-40, 30);
+        ctx.lineTo(-15, 20);
         ctx.fill();
-        
-        // Pupil dilates based on typing tempo!
-        const pupilSize = 1.5 + (parrot.typingTempo * 2);
-        ctx.fillStyle = '#000';
+
+        // Body
+        const bodyGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, 30);
+        bodyGrad.addColorStop(0, '#ff4d4d');
+        bodyGrad.addColorStop(1, '#b30000');
+        ctx.fillStyle = bodyGrad;
         ctx.beginPath();
-        ctx.arc(16, -40, pupilSize, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 25, 35, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        // Wing
+        ctx.fillStyle = '#0055aa';
+        ctx.beginPath();
+        ctx.ellipse(-10, 5, 12, 20, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffcc00';
+        ctx.beginPath();
+        ctx.ellipse(-10, 15, 8, 10, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Head
+        ctx.fillStyle = '#ff4d4d';
+        ctx.beginPath();
+        ctx.arc(10, -35, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Beak
+        ctx.fillStyle = '#e0e0e0';
+        ctx.beginPath();
+        ctx.moveTo(25, -35);
+        ctx.lineTo(40, -30 + (parrot.beakOpen * 5));
+        ctx.lineTo(25, -25);
+        ctx.fill();
+
+        // Eye
+        if (parrot.isBlinking) {
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(15, -40, 4, 0, Math.PI);
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(15, -40, 5, 0, Math.PI * 2);
+            ctx.fill();
+            const pupilSize = 1.5 + (parrot.typingTempo * 2);
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(16, -40, pupilSize, 0, Math.PI * 2);
+            ctx.fill();
+        }
     }
 
     ctx.restore();
@@ -184,33 +283,28 @@ function drawParrot(now) {
 
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    // 1. Environment (Day/Night cycle based on interoception)
     const hour = new Date().getHours();
     const isDay = (hour >= 6 && hour < 18);
     
     const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
     if (isDay) {
-        grad.addColorStop(0, '#7fb0d8'); // Day blue
+        grad.addColorStop(0, '#7fb0d8');
         grad.addColorStop(1, '#4a7a9f');
     } else {
-        grad.addColorStop(0, '#1a1a2e'); // Night purple
+        grad.addColorStop(0, '#1a1a2e');
         grad.addColorStop(1, '#0f0f1a');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // 2. The Cage/Perch
     ctx.strokeStyle = isDay ? "rgba(255, 255, 255, 0.3)" : "rgba(255, 255, 255, 0.1)";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(parrot.x, parrot.y + 10, 180, 0, Math.PI * 2);
+    ctx.arc(parrot.x, parrot.y + 10, 200, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 3. Draw the Organism
     drawParrot();
 
-    // 4. Speech Bubble
     if (parrot.currentSpeechBubble !== "") {
         ctx.font = "20px Arial";
         ctx.textAlign = "center";
@@ -219,43 +313,49 @@ function draw() {
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         if (ctx.roundRect) {
-            ctx.roundRect(parrot.x - bubbleW / 2, parrot.y - 160, bubbleW, 50, 10);
+            ctx.roundRect(parrot.x - bubbleW / 2, parrot.y - 200, bubbleW, 50, 10);
         } else {
-            ctx.rect(parrot.x - bubbleW / 2, parrot.y - 160, bubbleW, 50);
+            ctx.rect(parrot.x - bubbleW / 2, parrot.y - 200, bubbleW, 50);
         }
         ctx.fill();
         ctx.fillStyle = "#222222";
-        ctx.fillText(parrot.currentSpeechBubble, parrot.x, parrot.y - 135);
+        ctx.fillText(parrot.currentSpeechBubble, parrot.x, parrot.y - 175);
     }
 }
 
 function update(dt) {
-    // 1. Hunger (Slower now: 1 point per 5 seconds)
     parrot.hunger -= dt * 0.0002;
     parrot.hunger = Math.max(0, parrot.hunger);
-    
     if (parrot.hunger <= 20) parrot.mood = "HUNGRY";
     else parrot.mood = "HAPPY";
 
-    // 2. Blinking Logic
+    // Blinking
     parrot.blinkTimer -= dt;
     if (parrot.blinkTimer <= 0) {
         parrot.isBlinking = true;
-        parrot.blinkTimer = 3000 + Math.random() * 4000; // Blink every 3-7s
-        setTimeout(() => { parrot.isBlinking = false; }, 150); // Blink for 150ms
+        parrot.blinkTimer = 3000 + Math.random() * 4000;
+        setTimeout(() => { parrot.isBlinking = false; }, 150);
     }
 
-    // 3. Beak Animation (if speaking)
+    // Beak Animation
     if (parrot.bubbleTimer > 0) {
         parrot.bubbleTimer -= dt;
-        parrot.beakOpen = Math.abs(Math.sin(performance.now() / 100)); // Rapid chattering
+        parrot.beakOpen = Math.abs(Math.sin(performance.now() / 100));
         if (parrot.bubbleTimer <= 0) {
             parrot.currentSpeechBubble = "";
             parrot.beakOpen = 0;
         }
     }
 
-    // 4. Update UI
+    // POSE ENGINE: Randomly look around
+    parrot.poseTimer -= dt;
+    if (parrot.poseTimer <= 0) {
+        const poses = ['left', 'right', 'front', 'back'];
+        parrot.facing = poses[Math.floor(Math.random() * poses.length)];
+        parrot.poseTimer = 4000 + Math.random() * 6000; // Change every 4-10s
+    }
+
+    // Update UI
     const acc = brain.getAccuracy().toFixed(0);
     const timeOfDay = new Date().getHours() >= 6 && new Date().getHours() < 18 ? "☀️ Day" : "🌙 Night";
     statusText.innerText = `${timeOfDay} | Mood: ${parrot.mood} | Edencell: ${brain.epoch} epochs | Acc: ${acc}%`;
@@ -272,6 +372,10 @@ sayButton.addEventListener("click", () => {
         parrot.bubbleTimer = 3000;
         return;
     }
+
+    // Force her to look at you when you speak
+    parrot.facing = 'front';
+    parrot.poseTimer = 5000;
 
     const vec = getBrainInputs(inputText);
     for (let i = 0; i < 20; i++) {
@@ -300,6 +404,8 @@ sayButton.addEventListener("click", () => {
 
 feedButton.addEventListener("click", () => {
     parrot.hunger = Math.min(100, parrot.hunger + 35);
+    parrot.facing = 'front'; // Look at you when fed
+    parrot.poseTimer = 3000;
     saveGame();
 });
 
