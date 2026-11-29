@@ -1,0 +1,39 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+body {
+    background-color: #182230;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+#gameContainer {
+    position: relative;
+}
+#gameCanvas {
+    border-radius: 16px;
+}
+#uiPanel {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    background: rgba(255,255,255,0.85);
+    padding: 12px;
+    border-radius: 12px;
+}
+#statusText {
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+#phraseInput {
+    width: calc(100% - 160px);
+    padding: 6px;
+}
+button {
+    padding: 6px 10px;
+    margin-left:4px;
+}
