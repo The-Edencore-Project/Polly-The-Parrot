@@ -1,0 +1,37 @@
+name: Build Polly the Parrot APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install npm dependencies
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+      - name: Capacitor add android
+        run: npx cap add android
+      - name: Remove old plugin folder
+        run: rm -rf android/capacitor-cordova-android-plugins
+      - name: Capacitor sync
+        run: npx cap sync android
+      - name: Build APK
+        run: cd android && ./gradlew assembleDebug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Polly-Parrot-APK
+          path: android/app/build/outputs/apk/debug/*.apk
