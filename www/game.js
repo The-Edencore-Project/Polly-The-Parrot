@@ -1,3 +1,8 @@
+// Safety check to ensure the script loads correctly
+window.addEventListener('error', function(e) {
+    document.getElementById('statusText').innerText = "Error: " + e.message;
+});
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const statusText = document.getElementById('statusText');
@@ -13,12 +18,9 @@ function containsForbiddenPhrase(text) {
 }
 
 // --- 2. EDENCELL NEURO LAYER (The Growing Vine) ---
-// 4 Inputs (char codes of the phrase), 3 Hidden, 1 Output (preference score)
 const brain = new Edencell(4, 3, 1, 0.5);
-let trainingHistory = []; // Array of { text, score }
 
 function stringToVector(str) {
-    // Convert up to first 4 chars into normalized inputs (0.0 to 1.0)
     let vec = [0, 0, 0, 0];
     const clean = str.replace(/\s/g, ''); 
     for (let i = 0; i < Math.min(clean.length, 4); i++) {
@@ -48,7 +50,6 @@ resizeCanvas();
 
 function saveGame() {
     localStorage.setItem("parrotSave", JSON.stringify(parrot));
-    // Save Edencell weights
     localStorage.setItem("pollyBrain", JSON.stringify({
         W1: brain.W1, B1: brain.B1, W2: brain.W2, B2: brain.B2,
         epoch: brain.epoch
@@ -119,7 +120,6 @@ function update(dt) {
         if (parrot.bubbleTimer <= 0) parrot.currentSpeechBubble = "";
     }
 
-    // Display Edencell status
     const acc = brain.getAccuracy().toFixed(0);
     statusText.innerText = `Mood: ${parrot.mood} | Edencell: ${brain.epoch} epochs | Acc: ${acc}%`;
 }
@@ -130,21 +130,17 @@ sayButton.addEventListener("click", () => {
     phraseInput.value = "";
     if (!inputText) return;
 
-    // 1. SYMBOLIC CHECK (Safety First)
     if (containsForbiddenPhrase(inputText)) {
         parrot.currentSpeechBubble = "I cannot say that!";
         parrot.bubbleTimer = 3000;
         return;
     }
 
-    // 2. NEURO: Train the Edencell on this new phrase!
-    // We run 20 training epochs instantly so it learns before speaking.
     const vec = stringToVector(inputText);
     for (let i = 0; i < 20; i++) {
         brain.train(vec, 1.0); 
     }
 
-    // 3. DECISION: Choose the highest-scoring learned phrase
     let bestPhrase = inputText;
     let highestScore = -1;
     
