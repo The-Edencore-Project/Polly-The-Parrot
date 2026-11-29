@@ -1,8 +1,3 @@
-// Safety check to ensure the script loads correctly
-window.addEventListener('error', function(e) {
-    document.getElementById('statusText').innerText = "Error: " + e.message;
-});
-
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const statusText = document.getElementById('statusText');
@@ -10,49 +5,87 @@ const phraseInput = document.getElementById('phraseInput');
 const sayButton = document.getElementById('sayButton');
 const feedButton = document.getElementById('feedButton');
 
-// --- 1. SYMBOLIC SAFETY FILTER (The Garden Wall) ---
+// --- 1. SYMBOLIC SAFETY FILTER ---
 const forbiddenWords = ["badword1", "badword2", "harmfulphrase"];
 function containsForbiddenPhrase(text) {
     const lowerText = text.toLowerCase();
     return forbiddenWords.some(word => lowerText.includes(word));
 }
 
-// --- 2. EDENCELL NEURO LAYER (The Growing Vine) ---
-const brain = new Edencell(4, 3, 1, 0.5);
+// --- 2. EDENCELL NEURO LAYER (6 Inputs) ---
+// Inputs: [Hunger, TimeOfDay, TypingTempo, Char1, Char2, Char3]
+const brain = new Edencell(6, 4, 1, 0.5);
 
-function stringToVector(str) {
-    let vec = [0, 0, 0, 0];
-    const clean = str.replace(/\s/g, ''); 
-    for (let i = 0; i < Math.min(clean.length, 4); i++) {
-        vec[i] = clean.charCodeAt(i) / 255;
-    }
-    return vec;
-}
-
-// --- GAME STATE ---
+// --- 3. THE DIGITAL ORGANISM STATE ---
 let parrot = {
     x: 0, y: 0,
+    baseY: 0,
     mood: "HAPPY",
     hunger: 70,
     learnedPhrases: ["Hello there!", "You are wonderful!"],
     currentSpeechBubble: "",
-    bubbleTimer: 0
+    bubbleTimer: 0,
+    
+    // Biological states
+    isBlinking: false,
+    blinkTimer: 3000,
+    breathingPhase: 0,
+    beakOpen: 0,
+    
+    // Sensory states
+    typingTempo: 0.5, // 0 (slow) to 1 (fast)
+    lastKeyTime: 0,
+    keyIntervals: []
 };
 
 function resizeCanvas() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight - 100;
     parrot.x = canvas.width / 2;
-    parrot.y = canvas.height / 2 - 40;
+    parrot.baseY = canvas.height / 2 - 40;
+    parrot.y = parrot.baseY;
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
+// --- SENSES: Typing Tempo ---
+phraseInput.addEventListener('input', () => {
+    const now = performance.now();
+    if (parrot.lastKeyTime > 0) {
+        const interval = now - parrot.lastKeyTime;
+        parrot.keyIntervals.push(interval);
+        if (parrot.keyIntervals.length > 5) parrot.keyIntervals.shift();
+        
+        // Average interval (lower = faster typing)
+        const avg = parrot.keyIntervals.reduce((a,b) => a+b, 0) / parrot.keyIntervals.length;
+        // Map 50ms (fast) to 1.0, 500ms (slow) to 0.0
+        parrot.typingTempo = Math.max(0, Math.min(1, 1 - (avg - 50) / 450));
+    }
+    parrot.lastKeyTime = now;
+});
+
+// --- EDENCELL INPUTS ---
+function getBrainInputs(phrase) {
+    const hour = new Date().getHours();
+    const isDay = (hour >= 6 && hour < 18) ? 1 : 0;
+    const hungerNorm = parrot.hunger / 100;
+    
+    const clean = phrase.replace(/\s/g, '');
+    let c1 = 0, c2 = 0, c3 = 0;
+    if (clean.length > 0) c1 = clean.charCodeAt(0) / 255;
+    if (clean.length > 1) c2 = clean.charCodeAt(1) / 255;
+    if (clean.length > 2) c3 = clean.charCodeAt(2) / 255;
+    
+    return [hungerNorm, isDay, parrot.typingTempo, c1, c2, c3];
+}
+
 function saveGame() {
-    localStorage.setItem("parrotSave", JSON.stringify(parrot));
+    localStorage.setItem("parrotSave", JSON.stringify({
+        hunger: parrot.hunger,
+        learnedPhrases: parrot.learnedPhrases
+    }));
     localStorage.setItem("pollyBrain", JSON.stringify({
-        W1: brain.W1, B1: brain.B1, W2: brain.W2, B2: brain.B2,
-        epoch: brain.epoch
+        W1: brain.W1, B1: brain.B1, W2: brain.W2, B2: brain.B2, epoch: brain.epoch
     }));
 }
 
@@ -63,39 +96,125 @@ function loadGame() {
         parrot.hunger = parsed.hunger;
         parrot.learnedPhrases = parsed.learnedPhrases;
     }
-    
     const savedBrain = localStorage.getItem("pollyBrain");
     if (savedBrain) {
         const b = JSON.parse(savedBrain);
         brain.W1 = b.W1; brain.B1 = b.B1; brain.W2 = b.W2; brain.B2 = b.B2;
         brain.epoch = b.epoch;
-        statusText.innerText = `Edencell Restored (${brain.epoch} epochs)`;
-    } else {
-        statusText.innerText = "Edencell Ready. Teach me a phrase!";
     }
+}
+
+// --- 🎨 THE DRAWING ENGINE (Polly's Body) ---
+function drawParrot(now) {
+    // 1. Breathing (Sine wave)
+    parrot.breathingPhase += 0.002;
+    const bob = Math.sin(parrot.breathingPhase) * 3;
+    parrot.y = parrot.baseY + bob;
+
+    // 2. Draw Body (Layered shapes)
+    ctx.save();
+    ctx.translate(parrot.x, parrot.y);
+    
+    // Tail
+    ctx.fillStyle = '#1a5fb4'; 
+    ctx.beginPath();
+    ctx.moveTo(-20, 10);
+    ctx.lineTo(-40, 30);
+    ctx.lineTo(-15, 20);
+    ctx.fill();
+
+    // Main Body (Red gradient)
+    const bodyGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, 30);
+    bodyGrad.addColorStop(0, '#ff4d4d');
+    bodyGrad.addColorStop(1, '#b30000');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 25, 35, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wing (Blue/Yellow)
+    ctx.fillStyle = '#0055aa';
+    ctx.beginPath();
+    ctx.ellipse(-10, 5, 12, 20, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffcc00';
+    ctx.beginPath();
+    ctx.ellipse(-10, 15, 8, 10, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head (Red)
+    ctx.fillStyle = '#ff4d4d';
+    ctx.beginPath();
+    ctx.arc(10, -35, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Beak (Opening and closing)
+    ctx.fillStyle = '#e0e0e0';
+    ctx.beginPath();
+    ctx.moveTo(25, -35);
+    ctx.lineTo(40, -30 + (parrot.beakOpen * 5));
+    ctx.lineTo(25, -25);
+    ctx.fill();
+
+    // Eye
+    if (parrot.isBlinking) {
+        // Closed eye (curve)
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(15, -40, 4, 0, Math.PI);
+        ctx.stroke();
+    } else {
+        // Open eye (White + Pupil)
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(15, -40, 5, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Pupil dilates based on typing tempo!
+        const pupilSize = 1.5 + (parrot.typingTempo * 2);
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(16, -40, pupilSize, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.restore();
 }
 
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // 1. Environment (Day/Night cycle based on interoception)
+    const hour = new Date().getHours();
+    const isDay = (hour >= 6 && hour < 18);
+    
     const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    grad.addColorStop(0, '#7fb0d8');
-    grad.addColorStop(1, '#4a7a9f');
+    if (isDay) {
+        grad.addColorStop(0, '#7fb0d8'); // Day blue
+        grad.addColorStop(1, '#4a7a9f');
+    } else {
+        grad.addColorStop(0, '#1a1a2e'); // Night purple
+        grad.addColorStop(1, '#0f0f1a');
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    // 2. The Cage/Perch
+    ctx.strokeStyle = isDay ? "rgba(255, 255, 255, 0.3)" : "rgba(255, 255, 255, 0.1)";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(parrot.x, parrot.y, 180, 0, Math.PI * 2);
+    ctx.arc(parrot.x, parrot.y + 10, 180, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.font = "100px Arial";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("🦜", parrot.x, parrot.y);
+    // 3. Draw the Organism
+    drawParrot();
 
+    // 4. Speech Bubble
     if (parrot.currentSpeechBubble !== "") {
         ctx.font = "20px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
         const bubbleW = Math.min(ctx.measureText(parrot.currentSpeechBubble).width + 40, canvas.width - 40);
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
@@ -111,17 +230,35 @@ function draw() {
 }
 
 function update(dt) {
-    parrot.hunger -= dt * 0.001;
+    // 1. Hunger (Slower now: 1 point per 5 seconds)
+    parrot.hunger -= dt * 0.0002;
+    parrot.hunger = Math.max(0, parrot.hunger);
+    
     if (parrot.hunger <= 20) parrot.mood = "HUNGRY";
     else parrot.mood = "HAPPY";
 
-    if (parrot.bubbleTimer > 0) {
-        parrot.bubbleTimer -= dt;
-        if (parrot.bubbleTimer <= 0) parrot.currentSpeechBubble = "";
+    // 2. Blinking Logic
+    parrot.blinkTimer -= dt;
+    if (parrot.blinkTimer <= 0) {
+        parrot.isBlinking = true;
+        parrot.blinkTimer = 3000 + Math.random() * 4000; // Blink every 3-7s
+        setTimeout(() => { parrot.isBlinking = false; }, 150); // Blink for 150ms
     }
 
+    // 3. Beak Animation (if speaking)
+    if (parrot.bubbleTimer > 0) {
+        parrot.bubbleTimer -= dt;
+        parrot.beakOpen = Math.abs(Math.sin(performance.now() / 100)); // Rapid chattering
+        if (parrot.bubbleTimer <= 0) {
+            parrot.currentSpeechBubble = "";
+            parrot.beakOpen = 0;
+        }
+    }
+
+    // 4. Update UI
     const acc = brain.getAccuracy().toFixed(0);
-    statusText.innerText = `Mood: ${parrot.mood} | Edencell: ${brain.epoch} epochs | Acc: ${acc}%`;
+    const timeOfDay = new Date().getHours() >= 6 && new Date().getHours() < 18 ? "☀️ Day" : "🌙 Night";
+    statusText.innerText = `${timeOfDay} | Mood: ${parrot.mood} | Edencell: ${brain.epoch} epochs | Acc: ${acc}%`;
 }
 
 // --- INTERACTIONS ---
@@ -136,7 +273,7 @@ sayButton.addEventListener("click", () => {
         return;
     }
 
-    const vec = stringToVector(inputText);
+    const vec = getBrainInputs(inputText);
     for (let i = 0; i < 20; i++) {
         brain.train(vec, 1.0); 
     }
@@ -149,7 +286,7 @@ sayButton.addEventListener("click", () => {
     }
 
     for (const phrase of parrot.learnedPhrases) {
-        const score = brain.predict(stringToVector(phrase));
+        const score = brain.predict(getBrainInputs(phrase));
         if (score > highestScore) {
             highestScore = score;
             bestPhrase = phrase;
@@ -157,7 +294,7 @@ sayButton.addEventListener("click", () => {
     }
 
     parrot.currentSpeechBubble = bestPhrase;
-    parrot.bubbleTimer = 3500;
+    parrot.bubbleTimer = 3000;
     saveGame();
 });
 
